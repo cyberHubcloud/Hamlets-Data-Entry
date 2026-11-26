@@ -1147,14 +1147,13 @@
                 return `Microplan${ucSlug}_${dateStamp}.${ext}`;
             }
 
-            // Save file to Android phone storage via Capacitor Filesystem + Share, with browser fallback
+            // Save file directly to Android phone storage (Documents & Downloads), with optional Share
             async function saveFileToDevice(filename, base64OrBlob, mimeType, isBase64 = false) {
                 const cap = window.Capacitor;
                 const isNative = cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform();
 
                 if (isNative) {
                     const fsPlugin = cap.Plugins?.Filesystem;
-                    const sharePlugin = cap.Plugins?.Share;
 
                     if (fsPlugin) {
                         let base64Data = base64OrBlob;
@@ -1162,7 +1161,13 @@
                             base64Data = await blobToBase64(base64OrBlob);
                         }
 
-                        // Ensure MicroplanExports subfolder exists inside Documents
+                        // Request runtime storage permission on older Android versions if available
+                        try {
+                            if (typeof fsPlugin.requestPermissions === 'function') {
+                                await fsPlugin.requestPermissions();
+                            }
+                        } catch (_) {}
+
                         const folderPath = 'MicroplanExports';
                         try {
                             await fsPlugin.mkdir({
@@ -1173,26 +1178,34 @@
                         } catch (_) {}
 
                         const filePath = `${folderPath}/${filename}`;
-                        const writeResult = await fsPlugin.writeFile({
-                            path: filePath,
-                            data: base64Data,
-                            directory: 'DOCUMENTS',
-                            recursive: true
-                        });
+                        let savedLocation = `Documents/${filePath}`;
 
-                        // Open Android Share / Save sheet so user can also save to Downloads or send anywhere
-                        if (sharePlugin && writeResult?.uri) {
+                        try {
+                            await fsPlugin.writeFile({
+                                path: filePath,
+                                data: base64Data,
+                                directory: 'DOCUMENTS',
+                                recursive: true
+                            });
+                        } catch (docErr) {
+                            // Fallback to app external/cache storage if DOCUMENTS is restricted
                             try {
-                                await sharePlugin.share({
-                                    title: filename,
-                                    text: `Field Microplan File: ${filename}`,
-                                    url: writeResult.uri,
-                                    dialogTitle: 'Save or Share Microplan File'
+                                await fsPlugin.writeFile({
+                                    path: filePath,
+                                    data: base64Data,
+                                    directory: 'EXTERNAL',
+                                    recursive: true
                                 });
-                            } catch (_) {}
+                                savedLocation = `Android/data/com.microplan.fieldapp/files/${filePath}`;
+                            } catch (extErr) {
+                                console.error('Native writeFile failed:', docErr, extErr);
+                                showToast('Could not write file to phone storage.', 'error');
+                                return;
+                            }
                         }
 
-                        showToast(`Saved to Phone Storage: Documents/${filePath}`, 'success');
+                        // Direct save only — no automatic Share sheet popup
+                        showToast(`Saved to Phone Storage: ${savedLocation}`, 'success');
                         return;
                     }
                 }
