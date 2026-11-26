@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Field Microplanning & Campaign Data Entry</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (XLSX) for true Excel & CSV generation/parsing -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for clean icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-900">Confirm Action</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed">Are you sure you want to proceed?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">
+                    Cancel
+                </button>
+                <button id="confirm-ok-btn" type="button" class="px-4 py-2.5 rounded-xl text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 shadow-xs transition">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation / Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
+                    <i class="fa-solid fa-clipboard-list text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Field Microplanning Data Entry</h1>
+                    <p class="text-xs text-slate-500">Campaign Route, Team &amp; Household Microplan Builder</p>
+                </div>
+            </div>
+
+            <!-- Import / Export Toolbar -->
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition shadow-2xs">
+                    <i class="fa-solid fa-file-import text-slate-500"></i>
+                    <span>Import Excel / CSV</span>
+                    <input type="file" id="file-import-input" accept=".xlsx,.xls,.csv,.txt" class="hidden">
+                </label>
+
+                <button type="button" id="copy-tsv-btn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition shadow-2xs" title="Copy formatted rows to paste directly into Excel or Google Sheets">
+                    <i class="fa-regular fa-copy text-brand-600"></i>
+                    <span>Copy TSV</span>
+                </button>
+
+                <button type="button" id="export-csv-btn" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition shadow-2xs">
+                    <i class="fa-solid fa-file-csv text-slate-600"></i>
+                    <span>Save CSV</span>
+                </button>
+
+                <button type="button" id="export-xlsx-btn" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 transition shadow-xs">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Save Excel (.xlsx)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Summary Dashboard Cards -->
+        <section aria-label="Campaign Summary Statistics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Entries</p>
+                    <p id="stat-total-entries" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Settlements / Rows</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                    <i class="fa-solid fa-layer-group text-lg"></i>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-brand-200 bg-gradient-to-br from-white to-brand-50/40 shadow-2xs flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wider text-brand-700">Total Target HH</p>
+                    <p id="stat-total-hh" class="text-2xl font-bold text-brand-800 mt-1">0</p>
+                    <p class="text-xs text-brand-600 mt-0.5">Combined Households</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
+                    <i class="fa-solid fa-house-chimney-user text-lg"></i>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800">Day 1</span>
+                    <span id="stat-day1-entries" class="text-xs font-medium text-slate-500">0 entries</span>
+                </div>
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span id="stat-day1-hh" class="text-2xl font-bold text-slate-900">0</span>
+                    <span class="text-xs text-slate-500">HH</span>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Day 2</span>
+                    <span id="stat-day2-entries" class="text-xs font-medium text-slate-500">0 entries</span>
+                </div>
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span id="stat-day2-hh" class="text-2xl font-bold text-slate-900">0</span>
+                    <span class="text-xs text-slate-500">HH</span>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Day 3</span>
+                    <span id="stat-day3-entries" class="text-xs font-medium text-slate-500">0 entries</span>
+                </div>
+                <div class="flex items-baseline gap-2 mt-2">
+                    <span id="stat-day3-hh" class="text-2xl font-bold text-slate-900">0</span>
+                    <span class="text-xs text-slate-500">HH</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Data Entry Workspace: 3-Step Hierarchical Flow -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <span id="form-mode-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-100 text-brand-800">
+                        <i class="fa-solid fa-layer-group"></i> Team &amp; Day Microplan Builder
+                    </span>
+                    <span class="text-xs text-slate-500 hidden md:inline">Set Team info &rarr; Pick Day (1–3) &amp; set single Route &rarr; Add multiple Settlements</span>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs hover:bg-slate-50 transition">
+                        <input type="checkbox" id="lock-admin-fields" checked class="w-4 h-4 rounded text-brand-600 focus:ring-brand-500 border-slate-300">
+                        <span class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                            <i id="lock-icon" class="fa-solid fa-lock text-brand-600"></i>
+                            Lock Team Header
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="p-5 space-y-5">
+                <!-- STEP 1: Administrative & Team Header (Fields 1 - 6) -->
+                <div class="p-4 rounded-xl bg-slate-50/80 border border-slate-200/90 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+                            <span class="w-5 h-5 rounded-full bg-slate-800 text-white text-[11px] inline-flex items-center justify-center font-bold">1</span>
+                            Administrative &amp; Team Details (Fields 1–6)
+                        </h2>
+                        <span id="retain-hint" class="text-[11px] font-medium text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-md border border-brand-200">
+                            Team header locked across Day 1–3
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                        <div>
+                            <label for="field-district" class="block text-xs font-semibold text-slate-700 mb-1">
+                                1. District <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-district" required placeholder="e.g. Lahore"
+                                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div>
+                            <label for="field-tehsil" class="block text-xs font-semibold text-slate-700 mb-1">
+                                2. Tehsil <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-tehsil" required placeholder="e.g. Model Town"
+                                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div>
+                            <label for="field-uc" class="block text-xs font-semibold text-slate-700 mb-1">
+                                3. UC <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-uc" required placeholder="e.g. UC-112"
+                                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div>
+                            <label for="field-ucmo" class="block text-xs font-semibold text-slate-700 mb-1">
+                                4. UCMO <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-ucmo" required placeholder="UCMO Name"
+                                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div>
+                            <label for="field-aic" class="block text-xs font-semibold text-slate-700 mb-1">
+                                5. Area In-Charge <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-aic" required placeholder="AIC Name"
+                                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div>
+                            <label for="field-team" class="block text-xs font-semibold text-slate-700 mb-1">
+                                6. Team # <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-team" required placeholder="e.g. T-01"
+                                class="w-full px-3 py-2 text-sm bg-white border border-brand-300 rounded-xl font-semibold text-brand-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STEP 2: Day Selection & Single Day-Level Route (Start Point, CVS, END Point) -->
+                <div class="p-4 rounded-xl bg-brand-50/40 border border-brand-200/80 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-brand-900 flex items-center gap-2">
+                                <span class="w-5 h-5 rounded-full bg-brand-600 text-white text-[11px] inline-flex items-center justify-center font-bold">2</span>
+                                Select Campaign Day &amp; Set Single Day Route (Fields 7, 11, 12, 13)
+                            </h2>
+                            <p class="text-xs text-slate-600 mt-0.5 ml-7">
+                                Each Day has <strong>one Start Point, one CVS, and one END Point</strong> applied automatically to all settlements on that day.
+                            </p>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs sm:w-auto" role="radiogroup" aria-label="Campaign Day">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="campaign-day" value="Day 1" checked class="peer sr-only">
+                                <div class="px-3.5 py-2 rounded-lg text-center transition peer-checked:bg-sky-600 peer-checked:text-white text-slate-600 hover:bg-slate-50 peer-checked:hover:bg-sky-600">
+                                    <div class="text-xs font-bold">Day 1</div>
+                                    <div id="tab-meta-day1" class="text-[10px] opacity-85 mt-0.5">0 rows • 0 HH</div>
+                                </div>
+                            </label>
+
+                            <label class="cursor-pointer">
+                                <input type="radio" name="campaign-day" value="Day 2" class="peer sr-only">
+                                <div class="px-3.5 py-2 rounded-lg text-center transition peer-checked:bg-amber-600 peer-checked:text-white text-slate-600 hover:bg-slate-50 peer-checked:hover:bg-amber-600">
+                                    <div class="text-xs font-bold">Day 2</div>
+                                    <div id="tab-meta-day2" class="text-[10px] opacity-85 mt-0.5">0 rows • 0 HH</div>
+                                </div>
+                            </label>
+
+                            <label class="cursor-pointer">
+                                <input type="radio" name="campaign-day" value="Day 3" class="peer sr-only">
+                                <div class="px-3.5 py-2 rounded-lg text-center transition peer-checked:bg-emerald-600 peer-checked:text-white text-slate-600 hover:bg-slate-50 peer-checked:hover:bg-emerald-600">
+                                    <div class="text-xs font-bold">Day 3</div>
+                                    <div id="tab-meta-day3" class="text-[10px] opacity-85 mt-0.5">0 rows • 0 HH</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-3.5 rounded-xl border border-brand-200 shadow-2xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
+                            <span id="active-day-route-label" class="text-xs font-bold text-sky-700 flex items-center gap-1.5">
+                                <i class="fa-solid fa-route"></i>
+                                Fixed Route for Team (Unassigned) — Day 1
+                            </span>
+                            <span class="text-[11px] text-slate-500 flex items-center gap-1">
+                                <i class="fa-solid fa-arrows-rotate text-brand-600"></i>
+                                Auto-syncs across all <span id="active-day-row-count" class="font-semibold text-slate-700">0</span> rows of this day
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                            <div>
+                                <label for="field-start" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    11. Start Point (<span class="active-day-short">Day 1</span>) <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <i class="fa-solid fa-play text-[10px] text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="field-start" required placeholder="Single Start Point for this Day"
+                                        class="w-full pl-8 pr-3 py-2 text-sm bg-slate-50/60 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="field-cvs" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    12. CVS (<span class="active-day-short">Day 1</span>) <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <i class="fa-solid fa-location-crosshairs text-xs text-brand-600 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="field-cvs" required placeholder="Single CVS / Supply Point for this Day"
+                                        class="w-full pl-8 pr-3 py-2 text-sm bg-slate-50/60 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="field-end" class="block text-xs font-semibold text-slate-700 mb-1">
+                                    13. END Point (<span class="active-day-short">Day 1</span>) <span class="text-rose-500">*</span>
+                                </label>
+                                <div class="relative">
+                                    <i class="fa-solid fa-flag-checkered text-xs text-rose-600 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="field-end" required placeholder="Single END Point for this Day"
+                                        class="w-full pl-8 pr-3 py-2 text-sm bg-slate-50/60 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STEP 3: Multi-Settlement Entry Form for the Selected Day (Fields 8, 9, 10) -->
+                <form id="microplan-form" class="p-4 rounded-xl bg-white border-2 border-slate-200/90 space-y-4" novalidate>
+                    <input type="hidden" id="edit-row-id" value="">
+
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                            <span class="w-5 h-5 rounded-full bg-slate-800 text-white text-[11px] inline-flex items-center justify-center font-bold">3</span>
+                            Add Settlements / Mohallahs for <span class="active-day-short underline decoration-brand-500 decoration-2">Day 1</span> (Fields 8–10)
+                        </h2>
+                        <span class="text-xs text-slate-500">Press <kbd class="px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-300 rounded">Enter</kbd> to add row &amp; keep adding settlements</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+                        <div class="md:col-span-4">
+                            <label for="field-village" class="block text-xs font-semibold text-slate-700 mb-1">
+                                8. Name of Village or Main Area <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-village" list="village-suggestions" required placeholder="e.g. Chak 45 / Main Bazaar"
+                                class="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                            <datalist id="village-suggestions"></datalist>
+                        </div>
+
+                        <div class="md:col-span-4">
+                            <label for="field-settlement" class="block text-xs font-semibold text-slate-700 mb-1">
+                                9. Name of Settlement/Mohallah/Hamlet/Dera <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="text" id="field-settlement" required placeholder="e.g. Mohallah Ghausia / Dera Bhatti"
+                                class="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label for="field-hh" class="block text-xs font-semibold text-slate-700 mb-1">
+                                10. # of HH <span class="text-rose-500">*</span>
+                            </label>
+                            <input type="number" id="field-hh" required min="0" step="1" placeholder="e.g. 65"
+                                class="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition font-semibold">
+                        </div>
+
+                        <div class="md:col-span-2 flex items-center gap-2">
+                            <button type="submit" id="submit-btn" class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 focus:ring-4 focus:ring-brand-500/30 transition shadow-sm flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-plus-circle"></i>
+                                <span id="submit-btn-text">Add Row</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                        <button type="button" id="reset-form-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition">
+                            <i class="fa-solid fa-rotate-left mr-1"></i>Reset All Inputs
+                        </button>
+
+                        <button type="button" id="cancel-edit-btn" class="hidden px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-200 text-slate-800 hover:bg-slate-300 transition">
+                            Cancel Row Edit
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Data Table & Filter Controls Section -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+            <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-50/50">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500 mr-1">Filter Day:</span>
+                    <button type="button" data-day-filter="ALL" class="day-filter-btn active px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-white transition">
+                        All Days
+                    </button>
+                    <button type="button" data-day-filter="Day 1" class="day-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+                        Day 1
+                    </button>
+                    <button type="button" data-day-filter="Day 2" class="day-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+                        Day 2
+                    </button>
+                    <button type="button" data-day-filter="Day 3" class="day-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">
+                        Day 3
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="relative flex-1 sm:w-64">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="search-input" placeholder="Search Team #, Village, UC, Start..."
+                            class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 transition">
+                    </div>
+
+                    <button type="button" id="clear-all-btn" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition flex items-center gap-1.5">
+                        <i class="fa-regular fa-trash-can"></i>
+                        <span>Clear All Data</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse whitespace-nowrap">
+                    <thead>
+                        <tr class="bg-slate-100/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                            <th class="py-3 px-3 text-center w-10">#</th>
+                            <th class="py-3 px-3">District</th>
+                            <th class="py-3 px-3">Tehsil</th>
+                            <th class="py-3 px-3">UC</th>
+                            <th class="py-3 px-3">UCMO</th>
+                            <th class="py-3 px-3">Area In-Charge</th>
+                            <th class="py-3 px-3">Team #</th>
+                            <th class="py-3 px-3">Day</th>
+                            <th class="py-3 px-3">Name of Village or Main Area</th>
+                            <th class="py-3 px-3">Name of Settlement/Mohallah/Hamlet/Dera</th>
+                            <th class="py-3 px-3 text-right"># of HH</th>
+                            <th class="py-3 px-3 bg-sky-50/60 text-sky-900">Start Point <span class="text-[9px] font-normal normal-case text-slate-500">(Per Day)</span></th>
+                            <th class="py-3 px-3 bg-teal-50/60 text-teal-900">CVS <span class="text-[9px] font-normal normal-case text-slate-500">(Per Day)</span></th>
+                            <th class="py-3 px-3 bg-rose-50/50 text-rose-900">END Point <span class="text-[9px] font-normal normal-case text-slate-500">(Per Day)</span></th>
+                            <th class="py-3 px-3 text-center sticky right-0 bg-slate-100/95 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)]">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="microplan-tbody" class="divide-y divide-slate-200 text-xs sm:text-sm text-slate-700"></tbody>
+                </table>
+            </div>
+
+            <div id="empty-state" class="py-14 px-4 text-center hidden">
+                <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i class="fa-solid fa-table-list text-2xl"></i>
+                </div>
+                <h3 class="text-base font-semibold text-slate-800">No Microplan Entries Found</h3>
+                <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1">
+                    Use the form above to add settlements and routes for Day 1, Day 2, or Day 3, or import an existing Excel/CSV file.
+                </p>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span id="table-showing-text">Showing 0 entries</span>
+                <span id="filtered-hh-text" class="font-semibold text-slate-700">Filtered HH Total: 0</span>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        /**
+         * Field Microplanning & Campaign Data Entry Application
+         * Enforces a SINGLE Start Point, CVS, and END Point per (Team # + Day),
+         * and saves Excel (.xlsx) & CSV directly into Android phone storage via Capacitor.
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            const EXCEL_HEADERS = [
+                'District',
+                'Tehsil',
+                'UC',
+                'UCMO',
+                'Area In-Charge',
+                'Team #',
+                'Day',
+                'Name of Village or Main Area',
+                'Name of Settlement/Mohallah/Hamlet/Dera',
+                '# of HH',
+                'Start Point',
+                'CVS',
+                'END Point'
+            ];
+
+            const STORAGE_KEY = 'field_microplan_entries_v1';
+            const DAY_ROUTES_KEY = 'field_microplan_day_routes_v2';
+            const HEADER_PREFS_KEY = 'field_microplan_header_prefs_v1';
+
+            let entries = [];
+            let dayRoutes = {};
+            let currentDayFilter = 'ALL';
+            let currentSearchQuery = '';
+            let editingId = null;
+
+            const form = document.getElementById('microplan-form');
+            const tbody = document.getElementById('microplan-tbody');
+            const emptyState = document.getElementById('empty-state');
+            const lockCheckbox = document.getElementById('lock-admin-fields');
+            const lockIcon = document.getElementById('lock-icon');
+            const retainHint = document.getElementById('retain-hint');
+
+            const fields = {
+                district: document.getElementById('field-district'),
+                tehsil: document.getElementById('field-tehsil'),
+                uc: document.getElementById('field-uc'),
+                ucmo: document.getElementById('field-ucmo'),
+                aic: document.getElementById('field-aic'),
+                team: document.getElementById('field-team'),
+                village: document.getElementById('field-village'),
+                settlement: document.getElementById('field-settlement'),
+                hh: document.getElementById('field-hh'),
+                start: document.getElementById('field-start'),
+                cvs: document.getElementById('field-cvs'),
+                end: document.getElementById('field-end')
+            };
+
+            init();
+
+            function init() {
+                loadFromStorage();
+                restoreStickyHeaders();
+                syncDayRouteInputsFromState();
+                bindEvents();
+                renderAll();
+            }
+
+            function getRouteKey(teamVal, dayVal) {
+                const t = String(teamVal ?? '').trim().toLowerCase() || '__default__';
+                const d = normalizeDayValue(dayVal);
+                return `${t}||${d}`;
+            }
+
+            function loadFromStorage() {
+                try {
+                    const rawEntries = localStorage.getItem(STORAGE_KEY);
+                    if (rawEntries) {
+                        const parsed = JSON.parse(rawEntries);
+                        if (Array.isArray(parsed)) entries = parsed;
+                    }
+                    const rawRoutes = localStorage.getItem(DAY_ROUTES_KEY);
+                    if (rawRoutes) {
+                        const parsedRoutes = JSON.parse(rawRoutes);
+                        if (parsedRoutes && typeof parsedRoutes === 'object') dayRoutes = parsedRoutes;
+                    }
+                    entries.forEach(row => {
+                        const key = getRouteKey(row.team, row.day);
+                        if (!dayRoutes[key] && (row.start || row.cvs || row.end)) {
+                            dayRoutes[key] = {
+                                start: row.start || '',
+                                cvs: row.cvs || '',
+                                end: row.end || ''
+                            };
+                        }
+                    });
+                } catch (err) {
+                    console.error('Failed to load from localStorage:', err);
+                }
+            }
+
+            function saveToStorage() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+                    localStorage.setItem(DAY_ROUTES_KEY, JSON.stringify(dayRoutes));
+                } catch (err) {
+                    showToast('Storage quota exceeded. Please export your Excel file.', 'error');
+                }
+            }
+
+            function saveStickyHeaders() {
+                if (!lockCheckbox.checked) return;
+                const prefs = {
+                    district: fields.district.value.trim(),
+                    tehsil: fields.tehsil.value.trim(),
+                    uc: fields.uc.value.trim(),
+                    ucmo: fields.ucmo.value.trim(),
+                    aic: fields.aic.value.trim(),
+                    team: fields.team.value.trim(),
+                    day: getSelectedDay()
+                };
+                localStorage.setItem(HEADER_PREFS_KEY, JSON.stringify(prefs));
+            }
+
+            function restoreStickyHeaders() {
+                try {
+                    const raw = localStorage.getItem(HEADER_PREFS_KEY);
+                    if (raw) {
+                        const prefs = JSON.parse(raw);
+                        if (prefs.district) fields.district.value = prefs.district;
+                        if (prefs.tehsil) fields.tehsil.value = prefs.tehsil;
+                        if (prefs.uc) fields.uc.value = prefs.uc;
+                        if (prefs.ucmo) fields.ucmo.value = prefs.ucmo;
+                        if (prefs.aic) fields.aic.value = prefs.aic;
+                        if (prefs.team) fields.team.value = prefs.team;
+                        if (prefs.day) setSelectedDay(prefs.day);
+                    }
+                } catch (e) {}
+            }
+
+            function syncDayRouteInputsFromState() {
+                const teamVal = fields.team.value.trim();
+                const dayVal = getSelectedDay();
+                const key = getRouteKey(teamVal, dayVal);
+
+                let route = dayRoutes[key];
+                if (!route) {
+                    const existingRow = entries.find(
+                        r => r.team.trim().toLowerCase() === teamVal.toLowerCase() && r.day === dayVal
+                    );
+                    if (existingRow) {
+                        route = { start: existingRow.start, cvs: existingRow.cvs, end: existingRow.end };
+                        dayRoutes[key] = route;
+                    }
+                }
+
+                fields.start.value = route?.start || '';
+                fields.cvs.value = route?.cvs || '';
+                fields.end.value = route?.end || '';
+
+                updateActiveDayUI();
+            }
+
+            function handleDayRouteInputChange() {
+                const teamVal = fields.team.value.trim();
+                const dayVal = getSelectedDay();
+                const key = getRouteKey(teamVal, dayVal);
+
+                const updatedRoute = {
+                    start: fields.start.value.trim(),
+                    cvs: fields.cvs.value.trim(),
+                    end: fields.end.value.trim()
+                };
+
+                dayRoutes[key] = updatedRoute;
+
+                let updatedRowsCount = 0;
+                entries.forEach(row => {
+                    if (row.team.trim().toLowerCase() === teamVal.toLowerCase() && row.day === dayVal) {
+                        row.start = updatedRoute.start;
+                        row.cvs = updatedRoute.cvs;
+                        row.end = updatedRoute.end;
+                        updatedRowsCount++;
+                    }
+                });
+
+                saveToStorage();
+                updateActiveDayUI();
+                if (updatedRowsCount > 0) renderTable();
+            }
+
+            function updateActiveDayUI() {
+                const teamVal = fields.team.value.trim();
+                const dayVal = getSelectedDay();
+
+                const labelEl = document.getElementById('active-day-route-label');
+                const colorClass =
+                    dayVal === 'Day 1' ? 'text-sky-700' :
+                    dayVal === 'Day 2' ? 'text-amber-700' : 'text-emerald-700';
+
+                labelEl.className = `text-xs font-bold ${colorClass} flex items-center gap-1.5`;
+                labelEl.innerHTML = `<i class="fa-solid fa-route"></i> Fixed Route for ${teamVal ? 'Team ' + escapeHtml(teamVal) : 'Current Team'} — ${dayVal}`;
+
+                document.querySelectorAll('.active-day-short').forEach(el => {
+                    el.textContent = dayVal;
+                });
+
+                const matchingRows = entries.filter(
+                    r => r.team.trim().toLowerCase() === teamVal.toLowerCase() && r.day === dayVal
+                );
+                document.getElementById('active-day-row-count').textContent = matchingRows.length;
+
+                ['Day 1', 'Day 2', 'Day 3'].forEach((d, idx) => {
+                    const subset = entries.filter(r => {
+                        const dayMatch = r.day === d;
+                        if (!teamVal) return dayMatch;
+                        return dayMatch && r.team.trim().toLowerCase() === teamVal.toLowerCase();
+                    });
+                    const sumHH = subset.reduce((acc, r) => acc + (Number(r.hh) || 0), 0);
+                    const metaEl = document.getElementById(`tab-meta-day${idx + 1}`);
+                    if (metaEl) {
+                        metaEl.textContent = `${subset.length} ${subset.length === 1 ? 'row' : 'rows'} • ${sumHH.toLocaleString()} HH`;
+                    }
+                });
+
+                const datalist = document.getElementById('village-suggestions');
+                const uniqueVillages = [...new Set(entries.map(e => e.village).filter(Boolean))];
+                datalist.innerHTML = uniqueVillages.map(v => `<option value="${escapeHtml(v)}">`).join('');
+            }
+
+            function getSelectedDay() {
+                const checked = document.querySelector('input[name="campaign-day"]:checked');
+                return checked ? checked.value : 'Day 1';
+            }
+
+            function setSelectedDay(dayVal) {
+                const normalized = normalizeDayValue(dayVal);
+                const radio = document.querySelector(`input[name="campaign-day"][value="${normalized}"]`);
+                if (radio) radio.checked = true;
+            }
+
+            function normalizeDayValue(val) {
+                const clean = String(val || '').trim().toLowerCase();
+                if (clean === '2' || clean === 'day 2' || clean === 'day2') return 'Day 2';
+                if (clean === '3' || clean === 'day 3' || clean === 'day3') return 'Day 3';
+                return 'Day 1';
+            }
+
+            function bindEvents() {
+                lockCheckbox.addEventListener('change', () => {
+                    if (lockCheckbox.checked) {
+                        lockIcon.className = 'fa-solid fa-lock text-brand-600';
+                        retainHint.textContent = 'Team header locked across Day 1–3';
+                        retainHint.className = 'text-[11px] font-medium text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-md border border-brand-200';
+                    } else {
+                        lockIcon.className = 'fa-solid fa-lock-open text-slate-400';
+                        retainHint.textContent = 'Unlocked (clears team on save)';
+                        retainHint.className = 'text-[11px] font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200';
+                    }
+                });
+
+                document.querySelectorAll('input[name="campaign-day"]').forEach(radio => {
+                    radio.addEventListener('change', () => {
+                        syncDayRouteInputsFromState();
+                        saveStickyHeaders();
+                        fields.village.focus();
+                    });
+                });
+
+                fields.team.addEventListener('input', () => {
+                    syncDayRouteInputsFromState();
+                });
+
+                [fields.start, fields.cvs, fields.end].forEach(inputEl => {
+                    inputEl.addEventListener('input', handleDayRouteInputChange);
+                });
+
+                [fields.district, fields.tehsil, fields.uc, fields.ucmo, fields.aic, fields.team, fields.start, fields.cvs, fields.end].forEach(el => {
+                    el.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (el === fields.start) fields.cvs.focus();
+                            else if (el === fields.cvs) fields.end.focus();
+                            else if (el === fields.end) fields.village.focus();
+                            else fields.start.focus();
+                        }
+                    });
+                });
+
+                form.addEventListener('submit', handleFormSubmit);
+
+                document.getElementById('reset-form-btn').addEventListener('click', () => {
+                    exitEditMode();
+                    clearAllFormFields();
+                    updateActiveDayUI();
+                    fields.district.focus();
+                    showToast('Form inputs cleared.', 'info');
+                });
+
+                document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+                    exitEditMode();
+                    clearSettlementFieldsOnly();
+                    syncDayRouteInputsFromState();
+                    showToast('Row edit cancelled.', 'info');
+                });
+
+                document.querySelectorAll('.day-filter-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        document.querySelectorAll('.day-filter-btn').forEach(b => {
+                            b.className = 'day-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition';
+                        });
+                        btn.className = 'day-filter-btn active px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-white transition';
+                        currentDayFilter = btn.dataset.dayFilter;
+                        renderTable();
+                    });
+                });
+
+                document.getElementById('search-input').addEventListener('input', (e) => {
+                    currentSearchQuery = e.target.value.trim().toLowerCase();
+                    renderTable();
+                });
+
+                document.getElementById('clear-all-btn').addEventListener('click', () => {
+                    if (entries.length === 0 && Object.keys(dayRoutes).length === 0) {
+                        showToast('Table is already empty.', 'info');
+                        return;
+                    }
+                    showConfirmModal(
+                        'Clear All Microplan Data?',
+                        `This will permanently delete all ${entries.length} recorded rows and day routes from your device storage. Export your Excel file first if needed.`,
+                        () => {
+                            entries = [];
+                            dayRoutes = {};
+                            saveToStorage();
+                            exitEditMode();
+                            syncDayRouteInputsFromState();
+                            renderAll();
+                            showToast('All data cleared.', 'success');
+                        }
+                    );
+                });
+
+                document.getElementById('export-xlsx-btn').addEventListener('click', exportToExcelXLSX);
+                document.getElementById('export-csv-btn').addEventListener('click', exportToCSV);
+                document.getElementById('copy-tsv-btn').addEventListener('click', copyAsTSV);
+                document.getElementById('file-import-input').addEventListener('change', handleFileImport);
+            }
+
+            function handleFormSubmit(e) {
+                e.preventDefault();
+
+                const requiredKeys = [
+                    { key: 'district', label: 'District' },
+                    { key: 'tehsil', label: 'Tehsil' },
+                    { key: 'uc', label: 'UC' },
+                    { key: 'ucmo', label: 'UCMO' },
+                    { key: 'aic', label: 'Area In-Charge' },
+                    { key: 'team', label: 'Team #' },
+                    { key: 'start', label: `Start Point (${getSelectedDay()})` },
+                    { key: 'cvs', label: `CVS (${getSelectedDay()})` },
+                    { key: 'end', label: `END Point (${getSelectedDay()})` },
+                    { key: 'village', label: 'Name of Village or Main Area' },
+                    { key: 'settlement', label: 'Name of Settlement/Mohallah/Hamlet/Dera' },
+                    { key: 'hh', label: '# of HH' }
+                ];
+
+                for (const item of requiredKeys) {
+                    const el = fields[item.key];
+                    if (!el.value.trim()) {
+                        el.focus();
+                        el.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/30');
+                        setTimeout(() => el.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/30'), 2500);
+                        showToast(`Please enter "${item.label}".`, 'error');
+                        return;
+                    }
+                }
+
+                const hhNumber = parseInt(fields.hh.value, 10);
+                if (isNaN(hhNumber) || hhNumber < 0) {
+                    fields.hh.focus();
+                    showToast('"# of HH" must be a valid non-negative number.', 'error');
+                    return;
+                }
+
+                const activeDay = getSelectedDay();
+                const teamVal = fields.team.value.trim();
+                const routeKey = getRouteKey(teamVal, activeDay);
+
+                const dayRoute = {
+                    start: fields.start.value.trim(),
+                    cvs: fields.cvs.value.trim(),
+                    end: fields.end.value.trim()
+                };
+                dayRoutes[routeKey] = dayRoute;
+
+                const entryData = {
+                    id: editingId || generateId(),
+                    district: fields.district.value.trim(),
+                    tehsil: fields.tehsil.value.trim(),
+                    uc: fields.uc.value.trim(),
+                    ucmo: fields.ucmo.value.trim(),
+                    aic: fields.aic.value.trim(),
+                    team: teamVal,
+                    day: activeDay,
+                    village: fields.village.value.trim(),
+                    settlement: fields.settlement.value.trim(),
+                    hh: hhNumber,
+                    start: dayRoute.start,
+                    cvs: dayRoute.cvs,
+                    end: dayRoute.end
+                };
+
+                if (editingId) {
+                    const idx = entries.findIndex(item => item.id === editingId);
+                    if (idx !== -1) {
+                        entries[idx] = entryData;
+                        showToast('Settlement row updated.', 'success');
+                    }
+                    exitEditMode();
+                } else {
+                    entries.push(entryData);
+                    showToast(`Added "${entryData.settlement}" to ${teamVal} • ${activeDay}`, 'success');
+                }
+
+                entries.forEach(row => {
+                    if (row.team.trim().toLowerCase() === teamVal.toLowerCase() && row.day === activeDay) {
+                        row.start = dayRoute.start;
+                        row.cvs = dayRoute.cvs;
+                        row.end = dayRoute.end;
+                    }
+                });
+
+                saveToStorage();
+                saveStickyHeaders();
+                renderAll();
+
+                if (lockCheckbox.checked) {
+                    clearSettlementFieldsOnly();
+                    fields.settlement.focus();
+                } else {
+                    clearAllFormFields();
+                    updateActiveDayUI();
+                    fields.district.focus();
+                }
+            }
+
+            function clearSettlementFieldsOnly() {
+                fields.settlement.value = '';
+                fields.hh.value = '';
+            }
+
+            function clearAllFormFields() {
+                Object.values(fields).forEach(el => el.value = '');
+                setSelectedDay('Day 1');
+            }
+
+            window.editEntry = function(id) {
+                const item = entries.find(e => e.id === id);
+                if (!item) return;
+
+                editingId = id;
+                fields.district.value = item.district;
+                fields.tehsil.value = item.tehsil;
+                fields.uc.value = item.uc;
+                fields.ucmo.value = item.ucmo;
+                fields.aic.value = item.aic;
+                fields.team.value = item.team;
+                setSelectedDay(item.day);
+
+                const routeKey = getRouteKey(item.team, item.day);
+                dayRoutes[routeKey] = { start: item.start, cvs: item.cvs, end: item.end };
+                fields.start.value = item.start;
+                fields.cvs.value = item.cvs;
+                fields.end.value = item.end;
+
+                fields.village.value = item.village;
+                fields.settlement.value = item.settlement;
+                fields.hh.value = item.hh;
+
+                updateActiveDayUI();
+
+                const badge = document.getElementById('form-mode-badge');
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+                badge.innerHTML = '<i class="fa-solid fa-pen-to-square"></i> Editing Settlement Row';
+
+                document.getElementById('submit-btn').className = 'w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 text-white hover:bg-amber-700 focus:ring-4 focus:ring-amber-500/30 transition shadow-sm flex items-center justify-center gap-1.5';
+                document.getElementById('submit-btn-text').textContent = 'Update';
+                document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+                form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                fields.settlement.focus();
+            };
+
+            function exitEditMode() {
+                editingId = null;
+                const badge = document.getElementById('form-mode-badge');
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-100 text-brand-800';
+                badge.innerHTML = '<i class="fa-solid fa-layer-group"></i> Team &amp; Day Microplan Builder';
+
+                document.getElementById('submit-btn').className = 'w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-semibold bg-brand-600 text-white hover:bg-brand-700 focus:ring-4 focus:ring-brand-500/30 transition shadow-sm flex items-center justify-center gap-1.5';
+                document.getElementById('submit-btn-text').textContent = 'Add Row';
+                document.getElementById('cancel-edit-btn').classList.add('hidden');
+            }
+
+            window.duplicateEntry = function(id) {
+                const item = entries.find(e => e.id === id);
+                if (!item) return;
+
+                fields.district.value = item.district;
+                fields.tehsil.value = item.tehsil;
+                fields.uc.value = item.uc;
+                fields.ucmo.value = item.ucmo;
+                fields.aic.value = item.aic;
+                fields.team.value = item.team;
+                setSelectedDay(item.day);
+                syncDayRouteInputsFromState();
+
+                fields.village.value = item.village;
+                fields.settlement.value = '';
+                fields.hh.value = '';
+
+                exitEditMode();
+                updateActiveDayUI();
+                form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                fields.settlement.focus();
+                showToast(`Ready to add next settlement under ${item.team} (${item.day}).`, 'info');
+            };
+
+            window.deleteEntry = function(id) {
+                const item = entries.find(e => e.id === id);
+                if (!item) return;
+
+                showConfirmModal(
+                    'Delete Settlement Entry?',
+                    `Remove "${item.settlement}" (${item.village} - ${item.day}) from the microplan?`,
+                    () => {
+                        entries = entries.filter(e => e.id !== id);
+                        if (editingId === id) exitEditMode();
+                        saveToStorage();
+                        renderAll();
+                        showToast('Entry deleted.', 'success');
+                    }
+                );
+            };
+
+            function renderAll() {
+                updateSummaryCards();
+                updateActiveDayUI();
+                renderTable();
+            }
+
+            function updateSummaryCards() {
+                let totalHH = 0;
+                let d1Entries = 0, d1HH = 0;
+                let d2Entries = 0, d2HH = 0;
+                let d3Entries = 0, d3HH = 0;
+
+                entries.forEach(row => {
+                    const hh = Number(row.hh) || 0;
+                    totalHH += hh;
+                    if (row.day === 'Day 1') { d1Entries++; d1HH += hh; }
+                    else if (row.day === 'Day 2') { d2Entries++; d2HH += hh; }
+                    else if (row.day === 'Day 3') { d3Entries++; d3HH += hh; }
+                });
+
+                document.getElementById('stat-total-entries').textContent = entries.length.toLocaleString();
+                document.getElementById('stat-total-hh').textContent = totalHH.toLocaleString();
+
+                document.getElementById('stat-day1-entries').textContent = `${d1Entries} ${d1Entries === 1 ? 'entry' : 'entries'}`;
+                document.getElementById('stat-day1-hh').textContent = d1HH.toLocaleString();
+
+                document.getElementById('stat-day2-entries').textContent = `${d2Entries} ${d2Entries === 1 ? 'entry' : 'entries'}`;
+                document.getElementById('stat-day2-hh').textContent = d2HH.toLocaleString();
+
+                document.getElementById('stat-day3-entries').textContent = `${d3Entries} ${d3Entries === 1 ? 'entry' : 'entries'}`;
+                document.getElementById('stat-day3-hh').textContent = d3HH.toLocaleString();
+            }
+
+            function getFilteredEntries() {
+                return entries.filter(row => {
+                    if (currentDayFilter !== 'ALL' && row.day !== currentDayFilter) return false;
+                    if (currentSearchQuery) {
+                        const haystack = [
+                            row.district, row.tehsil, row.uc, row.ucmo,
+                            row.aic, row.team, row.day, row.village,
+                            row.settlement, row.start, row.cvs, row.end
+                        ].join(' ').toLowerCase();
+                        return haystack.includes(currentSearchQuery);
+                    }
+                    return true;
+                });
+            }
+
+            function renderTable() {
+                const filtered = getFilteredEntries();
+                tbody.innerHTML = '';
+
+                if (filtered.length === 0) emptyState.classList.remove('hidden');
+                else emptyState.classList.add('hidden');
+
+                let filteredHH = 0;
+
+                filtered.forEach((row, index) => {
+                    filteredHH += Number(row.hh) || 0;
+
+                    const dayBadgeClass =
+                        row.day === 'Day 1' ? 'bg-sky-100 text-sky-800 border-sky-200' :
+                        row.day === 'Day 2' ? 'bg-amber-100 text-amber-800 border-amber-200' :
+                        'bg-emerald-100 text-emerald-800 border-emerald-200';
+
+                    const tr = document.createElement('tr');
+                    tr.className = `hover:bg-slate-50/90 transition ${editingId === row.id ? 'bg-amber-50/60' : ''}`;
+
+                    tr.innerHTML = `
+                        <td class="py-2.5 px-3 text-center text-slate-400 font-mono text-xs">${index + 1}</td>
+                        <td class="py-2.5 px-3 font-medium text-slate-800">${escapeHtml(row.district)}</td>
+                        <td class="py-2.5 px-3">${escapeHtml(row.tehsil)}</td>
+                        <td class="py-2.5 px-3 font-medium">${escapeHtml(row.uc)}</td>
+                        <td class="py-2.5 px-3">${escapeHtml(row.ucmo)}</td>
+                        <td class="py-2.5 px-3">${escapeHtml(row.aic)}</td>
+                        <td class="py-2.5 px-3 font-semibold text-brand-700">${escapeHtml(row.team)}</td>
+                        <td class="py-2.5 px-3">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${dayBadgeClass}">
+                                ${escapeHtml(row.day)}
+                            </span>
+                        </td>
+                        <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(row.village)}</td>
+                        <td class="py-2.5 px-3 font-medium text-slate-900">${escapeHtml(row.settlement)}</td>
+                        <td class="py-2.5 px-3 text-right font-bold text-slate-900">${Number(row.hh).toLocaleString()}</td>
+                        <td class="py-2.5 px-3 bg-sky-50/30 text-slate-800">${escapeHtml(row.start)}</td>
+                        <td class="py-2.5 px-3 bg-teal-50/30 text-slate-800">${escapeHtml(row.cvs)}</td>
+                        <td class="py-2.5 px-3 bg-rose-50/20 text-slate-800">${escapeHtml(row.end)}</td>
+                        <td class="py-2.5 px-3 text-center sticky right-0 bg-white/95 backdrop-blur-xs shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.04)]">
+                            <div class="inline-flex items-center gap-1">
+                                <button type="button" onclick="duplicateEntry('${row.id}')" title="Add another settlement to this Day" class="p-1.5 rounded-lg text-slate-500 hover:text-brand-600 hover:bg-brand-50 transition">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                                <button type="button" onclick="editEntry('${row.id}')" title="Edit settlement row" class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-amber-50 transition">
+                                    <i class="fa-regular fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" onclick="deleteEntry('${row.id}')" title="Delete row" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                document.getElementById('table-showing-text').textContent = `Showing ${filtered.length} of ${entries.length} entries`;
+                document.getElementById('filtered-hh-text').textContent = `Filtered HH Total: ${filteredHH.toLocaleString()}`;
+            }
+
+            function buildExportRows() {
+                return entries.map(row => [
+                    row.district,
+                    row.tehsil,
+                    row.uc,
+                    row.ucmo,
+                    row.aic,
+                    row.team,
+                    row.day,
+                    row.village,
+                    row.settlement,
+                    Number(row.hh) || 0,
+                    row.start,
+                    row.cvs,
+                    row.end
+                ]);
+            }
+
+            function buildFilename(ext) {
+                const dateStamp = new Date().toISOString().slice(0, 10);
+                const ucSlug = entries[0]?.uc ? `_${entries[0].uc.replace(/[^a-z0-9]/gi, '_')}` : '';
+                return `Microplan${ucSlug}_${dateStamp}.${ext}`;
+            }
+
+            // Save file to Android phone storage via Capacitor Filesystem + Share, with browser fallback
+            async function saveFileToDevice(filename, base64OrBlob, mimeType, isBase64 = false) {
+                const cap = window.Capacitor;
+                const isNative = cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform();
+
+                if (isNative) {
+                    const fsPlugin = cap.Plugins?.Filesystem;
+                    const sharePlugin = cap.Plugins?.Share;
+
+                    if (fsPlugin) {
+                        let base64Data = base64OrBlob;
+                        if (!isBase64) {
+                            base64Data = await blobToBase64(base64OrBlob);
+                        }
+
+                        // Ensure MicroplanExports subfolder exists inside Documents
+                        const folderPath = 'MicroplanExports';
+                        try {
+                            await fsPlugin.mkdir({
+                                path: folderPath,
+                                directory: 'DOCUMENTS',
+                                recursive: true
+                            });
+                        } catch (_) {}
+
+                        const filePath = `${folderPath}/${filename}`;
+                        const writeResult = await fsPlugin.writeFile({
+                            path: filePath,
+                            data: base64Data,
+                            directory: 'DOCUMENTS',
+                            recursive: true
+                        });
+
+                        // Open Android Share / Save sheet so user can also save to Downloads or send anywhere
+                        if (sharePlugin && writeResult?.uri) {
+                            try {
+                                await sharePlugin.share({
+                                    title: filename,
+                                    text: `Field Microplan File: ${filename}`,
+                                    url: writeResult.uri,
+                                    dialogTitle: 'Save or Share Microplan File'
+                                });
+                            } catch (_) {}
+                        }
+
+                        showToast(`Saved to Phone Storage: Documents/${filePath}`, 'success');
+                        return;
+                    }
+                }
+
+                // Standard Browser / WebView Download Fallback
+                const blob = isBase64 ? base64ToBlob(base64OrBlob, mimeType) : base64OrBlob;
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.setAttribute('download', filename);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast(`Downloaded ${filename}`, 'success');
+            }
+
+            // Export true Excel (.xlsx) workbook using SheetJS
+            async function exportToExcelXLSX() {
+                if (entries.length === 0) {
+                    showToast('No data available to export to Excel.', 'error');
+                    return;
+                }
+
+                if (typeof XLSX === 'undefined') {
+                    showToast('Excel library not loaded. Using CSV export instead.', 'error');
+                    return exportToCSV();
+                }
+
+                const dataRows = buildExportRows();
+                const sheetData = [EXCEL_HEADERS, ...dataRows];
+                const worksheet = XLSX.utils.aoa_to_sheet(sheetData);
+
+                worksheet['!cols'] = [
+                    { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 18 },
+                    { wch: 20 }, { wch: 12 }, { wch: 10 }, { wch: 26 },
+                    { wch: 30 }, { wch: 12 }, { wch: 24 }, { wch: 22 }, { wch: 24 }
+                ];
+
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, 'Microplan');
+
+                const base64Xlsx = XLSX.write(workbook, { bookType: 'xlsx', type: 'base64' });
+                const filename = buildFilename('xlsx');
+                const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+                await saveFileToDevice(filename, base64Xlsx, mime, true);
+            }
+
+            // Export CSV
+            async function exportToCSV() {
+                if (entries.length === 0) {
+                    showToast('No data available to export.', 'error');
+                    return;
+                }
+
+                const rowsToExport = buildExportRows();
+                const csvLines = [
+                    EXCEL_HEADERS.map(escapeCSVField).join(','),
+                    ...rowsToExport.map(r => r.map(escapeCSVField).join(','))
+                ];
+
+                const csvContent = '\uFEFF' + csvLines.join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const filename = buildFilename('csv');
+
+                await saveFileToDevice(filename, blob, 'text/csv;charset=utf-8;', false);
+            }
+
+            function copyAsTSV() {
+                if (entries.length === 0) {
+                    showToast('No data available to copy.', 'error');
+                    return;
+                }
+
+                const sanitizeTSV = (val) => String(val ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+                const tsvLines = [
+                    EXCEL_HEADERS.join('\t'),
+                    ...buildExportRows().map(row => row.map(sanitizeTSV).join('\t'))
+                ];
+
+                const textarea = document.createElement('textarea');
+                textarea.value = tsvLines.join('\n');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+
+                try {
+                    const ok = document.execCommand('copy');
+                    if (ok) showToast(`Copied ${entries.length} rows (with headers) for Excel/Sheets!`, 'success');
+                    else showToast('Copy failed. Please use Save Excel (.xlsx) instead.', 'error');
+                } catch (err) {
+                    showToast('Copy failed. Please use Save Excel (.xlsx) instead.', 'error');
+                } finally {
+                    document.body.removeChild(textarea);
+                }
+            }
+
+            // Import Excel (.xlsx / .xls) or CSV file
+            function handleFileImport(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        let parsedRows = [];
+
+                        if (typeof XLSX !== 'undefined') {
+                            const data = new Uint8Array(event.target.result);
+                            const workbook = XLSX.read(data, { type: 'array' });
+                            const firstSheetName = workbook.SheetNames[0];
+                            const worksheet = workbook.Sheets[firstSheetName];
+                            parsedRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+                        } else {
+                            const text = new TextDecoder().decode(event.target.result);
+                            parsedRows = parseCSV(text);
+                        }
+
+                        if (!Array.isArray(parsedRows) || parsedRows.length === 0) {
+                            showToast('File appears empty or unreadable.', 'error');
+                            return;
+                        }
+
+                        const firstRowLower = parsedRows[0].map(c => String(c ?? '').trim().toLowerCase());
+                        const hasHeader = firstRowLower.includes('district') || firstRowLower.includes('tehsil') || firstRowLower.includes('# of hh');
+                        const dataRows = hasHeader ? parsedRows.slice(1) : parsedRows;
+
+                        let importedCount = 0;
+                        dataRows.forEach(cols => {
+                            if (!Array.isArray(cols)) return;
+                            if (cols.every(c => c === null || c === undefined || String(c).trim() === '')) return;
+                            if (cols.length < 8) return;
+
+                            const team = String(cols[5] ?? '').trim();
+                            const day = normalizeDayValue(cols[6]);
+                            const start = String(cols[10] ?? '').trim();
+                            const cvs = String(cols[11] ?? '').trim();
+                            const end = String(cols[12] ?? '').trim();
+
+                            const rKey = getRouteKey(team, day);
+                            if (!dayRoutes[rKey] && (start || cvs || end)) {
+                                dayRoutes[rKey] = { start, cvs, end };
+                            }
+                            const canonicalRoute = dayRoutes[rKey] || { start, cvs, end };
+
+                            entries.push({
+                                id: generateId(),
+                                district: String(cols[0] ?? '').trim(),
+                                tehsil: String(cols[1] ?? '').trim(),
+                                uc: String(cols[2] ?? '').trim(),
+                                ucmo: String(cols[3] ?? '').trim(),
+                                aic: String(cols[4] ?? '').trim(),
+                                team,
+                                day,
+                                village: String(cols[7] ?? '').trim(),
+                                settlement: String(cols[8] ?? '').trim(),
+                                hh: Math.max(0, parseInt(cols[9], 10) || 0),
+                                start: canonicalRoute.start,
+                                cvs: canonicalRoute.cvs,
+                                end: canonicalRoute.end
+                            });
+                            importedCount++;
+                        });
+
+                        if (importedCount > 0) {
+                            saveToStorage();
+                            syncDayRouteInputsFromState();
+                            renderAll();
+                            showToast(`Imported ${importedCount} rows into microplan.`, 'success');
+                        } else {
+                            showToast('No valid microplan rows found in file.', 'error');
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Error reading Excel/CSV file.', 'error');
+                    } finally {
+                        e.target.value = '';
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            }
+
+            function blobToBase64(blob) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        const result = String(reader.result || '');
+                        const base64 = result.includes(',') ? result.split(',')[1] : result;
+                        resolve(base64);
+                    };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                });
+            }
+
+            function base64ToBlob(base64, mimeType) {
+                const byteCharacters = atob(base64);
+                const byteNumbers = new Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) {
+                    byteNumbers[i] = byteCharacters.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                return new Blob([byteArray], { type: mimeType });
+            }
+
+            function parseCSV(str) {
+                const arr = [];
+                let quote = false;
+                let row = 0, col = 0;
+                if (str.charCodeAt(0) === 0xFEFF) str = str.slice(1);
+                for (let c = 0; c < str.length; c++) {
+                    const cc = str[c];
+                    const nc = str[c + 1];
+                    arr[row] = arr[row] || [];
+                    arr[row][col] = arr[row][col] || '';
+                    if (cc === '"' && quote && nc === '"') { arr[row][col] += cc; ++c; continue; }
+                    if (cc === '"') { quote = !quote; continue; }
+                    if (cc === ',' && !quote) { ++col; continue; }
+                    if (cc === '\r' && nc === '\n' && !quote) { ++row; col = 0; ++c; continue; }
+                    if ((cc === '\n' || cc === '\r') && !quote) { ++row; col = 0; continue; }
+                    arr[row][col] += cc;
+                }
+                return arr;
+            }
+
+            function escapeCSVField(value) {
+                const str = String(value ?? '');
+                if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+                    return `"${str.replace(/"/g, '""')}"`;
+                }
+                return str;
+            }
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function generateId() {
+                return 'mp_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7);
+            }
+
+            function showToast(message, type = 'info') {
+                const container = document.getElementById('toast-container');
+                const toast = document.createElement('div');
+                const styles = {
+                    success: 'bg-slate-900 text-white border-brand-500',
+                    error: 'bg-rose-600 text-white border-rose-700',
+                    info: 'bg-slate-800 text-white border-slate-700'
+                };
+                const icons = {
+                    success: 'fa-circle-check text-brand-400',
+                    error: 'fa-circle-exclamation text-white',
+                    info: 'fa-circle-info text-sky-400'
+                };
+                toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border-l-4 text-xs sm:text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+                toast.innerHTML = `
+                    <i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i>
+                    <span class="flex-1">${escapeHtml(message)}</span>
+                `;
+                container.appendChild(toast);
+                requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+                setTimeout(() => {
+                    toast.classList.add('opacity-0', 'translate-y-2');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3600);
+            }
+
+            function showConfirmModal(title, message, onConfirm) {
+                const modal = document.getElementById('confirm-modal');
+                const titleEl = document.getElementById('confirm-title');
+                const msgEl = document.getElementById('confirm-message');
+                const okBtn = document.getElementById('confirm-ok-btn');
+                const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+                titleEl.textContent = title;
+                msgEl.textContent = message;
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const cleanup = () => {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                    okBtn.onclick = null;
+                    cancelBtn.onclick = null;
+                };
+
+                cancelBtn.onclick = cleanup;
+                okBtn.onclick = () => { cleanup(); onConfirm(); };
+            }
+        });
+    </script>
+</body>
+</html>
